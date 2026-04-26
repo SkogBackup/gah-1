@@ -1,0 +1,79 @@
+name: Example — install tools via gah in CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least-privilege token — gah only needs read access to public GitHub APIs.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Step 1: Install gah itself (with caching).
+      # The action sets GAH_INSTALL_DIR, GAH_UNATTENDED=true, and adds the
+      # install dir to $PATH for all subsequent steps automatically.
+      - name: Setup gah
+        uses: ./.github/actions/setup-gah
+        with:
+          version: v1.13.0          # pin to a specific gah release
+          github_token: ${{ github.token }}
+          cache: 'true'
+
+      # Step 2: Cache the tools installed by gah.
+      # Key includes OS, arch, and a hash of gah.yaml so the cache
+      # is invalidated when you change tool versions.
+      - name: Restore tool cache
+        id: tool-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.GAH_INSTALL_DIR }}
+          key: gah-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/gah.yaml') }}
+          restore-keys: |
+            gah-tools-${{ runner.os }}-${{ runner.arch }}-
+
+      # Step 3: Install tools from the manifest (only on cache miss).
+      - name: Install tools from gah.yaml
+        if: steps.tool-cache.outputs.cache-hit != 'true'
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          # Parse gah.yaml and install each tool.
+          # Requires yq — install it first since we need it to parse the manifest.
+          gah install mikefarah/yq --tag=v4.44.3 --unattended
+
+          yq '.tools[]' examples/gah.yaml -o=json | while IFS= read -r entry; do
+            repo=$(echo "$entry" | yq '.repo' -)
+            version=$(echo "$entry" | yq '.version // ""' -)
+            [[ "$repo" == "mikefarah/yq" ]] && continue  # already installed above
+            if [[ -n "$version" ]]; then
+              gah install "$repo" --tag="$version" --unattended
+            else
+              gah install "$repo" --unattended
+            fi
+          done
+
+      # Step 4: Save the tool cache after a successful install.
+      - name: Save tool cache
+        if: steps.tool-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.GAH_INSTALL_DIR }}
+          key: gah-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/gah.yaml') }}
+
+      # Step 5: Use the tools.
+      - name: Verify installed tools
+        run: |
+          gah version
+          yq --version
+          helm version --short
+          k9s version

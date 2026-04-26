@@ -1,0 +1,13 @@
+---
+- name: Run preflight checks
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [gah, gah_preflight]
+
+- name: Install gah
+  ansible.builtin.import_tasks: install.yml
+  tags: [gah, gah_install]
+
+- name: Install tools via gah
+  ansible.builtin.import_tasks: tools.yml
+  when: gah_tools | length > 0
+  tags: [gah, gah_tools]

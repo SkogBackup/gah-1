@@ -1,0 +1,48 @@
+---
+- name: Assert supported OS
+  ansible.builtin.assert:
+    that:
+      - ansible_system in ['Linux', 'Darwin']
+    fail_msg: "gah requires Linux or macOS. Got: {{ ansible_system }}"
+
+- name: Assert supported architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_architecture in ['x86_64', 'aarch64', 'arm64']
+    fail_msg: "gah requires x86_64 or ARM64. Got: {{ ansible_architecture }}"
+
+- name: Check required commands are present
+  ansible.builtin.command: "which {{ item }}"
+  changed_when: false
+  failed_when: false
+  register: _gah_cmd_check
+  loop:
+    - bash
+    - jq
+    - openssl
+    - tar
+    - unzip
+
+- name: Assert all required commands are available
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+    fail_msg: "Required command not found: {{ item.item }}. Install it before running this role."
+  loop: "{{ _gah_cmd_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Check curl or wget is present
+  ansible.builtin.command: "which {{ item }}"
+  changed_when: false
+  failed_when: false
+  register: _gah_downloader_check
+  loop:
+    - curl
+    - wget
+
+- name: Assert curl or wget is available
+  ansible.builtin.assert:
+    that:
+      - _gah_downloader_check.results | selectattr('rc', 'eq', 0) | list | length > 0
+    fail_msg: "gah requires either curl or wget. Neither was found."
