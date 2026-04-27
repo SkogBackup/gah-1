@@ -1,0 +1,29 @@
+---
+# Version of gah to install. Pin explicitly; "latest" triggers a GitHub API lookup.
+gah_version: "latest"
+
+# Where to install the gah binary itself.
+# Defaults to /usr/local/bin when running as root, ~/.local/bin otherwise.
+gah_install_dir: "{{ '/usr/local/bin' if ansible_user_id == 'root' else ansible_env.HOME + '/.local/bin' }}"
+
+# Cache directory used by gah at runtime.
+gah_cache_dir: "{{ ansible_env.HOME }}/.cache/gah"
+
+# GitHub Personal Access Token — raises API rate limit from 60/hr to 5000/hr.
+# Set via vault or environment; leave empty to use unauthenticated.
+gah_github_pat: "{{ lookup('env', 'GITHUB_PAT') | default('', true) }}"
+
+# List of tools to install via gah.
+# Each entry:
+#   repo: "owner/repo"        (required)
+#   version: "v1.2.3"         (optional; omit for latest)
+#   binary: "tool-name"       (optional; name of installed binary for idempotency check)
+#
+# Example:
+#   gah_tools:
+#     - repo: mikefarah/yq
+#       version: v4.44.3
+#       binary: yq
+#     - repo: cli/cli
+#       binary: gh
+gah_tools: []

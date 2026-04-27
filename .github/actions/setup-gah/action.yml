@@ -1,0 +1,128 @@
+name: 'Setup gah'
+description: >
+  Install gah — a GitHub Releases binary installer.
+  Sets GAH_INSTALL_DIR and GAH_UNATTENDED in the environment so all
+  subsequent "gah install" steps work without extra configuration.
+author: 'skogai'
+branding:
+  icon: 'download'
+  color: 'green'
+
+inputs:
+  version:
+    description: >
+      Version of gah to install (e.g. v1.13.0).
+      Use "latest" to always fetch the most recent release.
+    required: false
+    default: 'latest'
+
+  github_token:
+    description: >
+      GitHub token passed to gah as GITHUB_PAT.
+      Raises the GitHub API rate limit from 60/hr (unauthenticated)
+      to 5000/hr. Defaults to the built-in GITHUB_TOKEN.
+    required: false
+    default: ${{ github.token }}
+
+  install_dir:
+    description: >
+      Directory to install the gah binary into.
+      This directory is added to $GITHUB_PATH automatically.
+      Defaults to $HOME/.local/bin.
+    required: false
+    default: ''
+
+  cache:
+    description: 'Cache the gah binary between workflow runs.'
+    required: false
+    default: 'true'
+
+outputs:
+  cache-hit:
+    description: 'true if the gah binary was restored from cache.'
+    value: ${{ steps.cache-restore.outputs.cache-hit }}
+
+  gah-version:
+    description: 'The version of gah that was installed.'
+    value: ${{ steps.resolve-version.outputs.version }}
+
+  install-dir:
+    description: 'The directory gah was installed into.'
+    value: ${{ steps.dirs.outputs.install_dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve install directory
+      id: dirs
+      shell: bash
+      run: |
+        INSTALL_DIR="${{ inputs.install_dir }}"
+        if [[ -z "$INSTALL_DIR" ]]; then
+          INSTALL_DIR="$HOME/.local/bin"
+        fi
+        echo "install_dir=$INSTALL_DIR" >> "$GITHUB_OUTPUT"
+        mkdir -p "$INSTALL_DIR"
+
+    # Resolve "latest" to a concrete tag before building the cache key,
+    # so the key is deterministic and doesn't break across releases.
+    - name: Resolve gah version
+      id: resolve-version
+      shell: bash
+      env:
+        GITHUB_PAT: ${{ inputs.github_token }}
+      run: |
+        VERSION="${{ inputs.version }}"
+        if [[ "$VERSION" == "latest" ]]; then
+          AUTH_HEADER=""
+          if [[ -n "$GITHUB_PAT" ]]; then
+            AUTH_HEADER="Authorization: token $GITHUB_PAT"
+          fi
+          VERSION=$(curl -fsSL \
+            ${AUTH_HEADER:+-H "$AUTH_HEADER"} \
+            "https://api.github.com/repos/get-gah/gah/releases/latest" \
+            | grep '"tag_name"' | head -1 | sed 's/.*"tag_name": "\(.*\)".*/\1/')
+        fi
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: Restore gah from cache
+      id: cache-restore
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.dirs.outputs.install_dir }}/gah
+        key: setup-gah-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve-version.outputs.version }}
+
+    - name: Install gah
+      if: steps.cache-restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GAH_VERSION: ${{ steps.resolve-version.outputs.version }}
+        GAH_INSTALL_DIR: ${{ steps.dirs.outputs.install_dir }}
+        GITHUB_PAT: ${{ inputs.github_token }}
+      run: |
+        curl -fsSL \
+          "https://raw.githubusercontent.com/get-gah/gah/refs/tags/${GAH_VERSION}/tools/install.sh" \
+          | bash
+
+    - name: Save gah to cache
+      if: inputs.cache == 'true' && steps.cache-restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.dirs.outputs.install_dir }}/gah
+        key: setup-gah-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve-version.outputs.version }}
+
+    - name: Add install directory to PATH
+      shell: bash
+      run: echo "${{ steps.dirs.outputs.install_dir }}" >> "$GITHUB_PATH"
+
+    # Set these in GITHUB_ENV so all subsequent steps in the job see them
+    # without callers having to repeat environment: blocks.
+    - name: Export gah environment variables
+      shell: bash
+      run: |
+        echo "GAH_INSTALL_DIR=${{ steps.dirs.outputs.install_dir }}" >> "$GITHUB_ENV"
+        echo "GAH_CACHE_DIR=${RUNNER_TEMP}/.cache/gah" >> "$GITHUB_ENV"
+        echo "GAH_UNATTENDED=true" >> "$GITHUB_ENV"
+        echo "UNATTENDED=true" >> "$GITHUB_ENV"
+        mkdir -p "${RUNNER_TEMP}/.cache/gah"

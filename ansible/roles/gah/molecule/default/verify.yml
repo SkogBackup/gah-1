@@ -1,0 +1,64 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+
+  vars:
+    gah_install_dir: "/usr/local/bin"
+
+  tasks:
+    - name: Assert gah binary exists and is executable
+      ansible.builtin.stat:
+        path: "{{ gah_install_dir }}/gah"
+      register: _gah_stat
+
+    - name: Fail if gah is not present or not executable
+      ansible.builtin.assert:
+        that:
+          - _gah_stat.stat.exists
+          - _gah_stat.stat.executable
+        fail_msg: "gah binary not found or not executable at {{ gah_install_dir }}/gah"
+
+    - name: Get gah version output
+      ansible.builtin.command: "{{ gah_install_dir }}/gah version"
+      changed_when: false
+      register: _gah_version
+
+    - name: Assert gah version command succeeds
+      ansible.builtin.assert:
+        that: _gah_version.rc == 0
+        fail_msg: "gah version command failed: {{ _gah_version.stderr }}"
+
+    - name: Assert yq is installed
+      ansible.builtin.stat:
+        path: "{{ gah_install_dir }}/yq"
+      register: _yq_stat
+
+    - name: Fail if yq is not present
+      ansible.builtin.assert:
+        that:
+          - _yq_stat.stat.exists
+          - _yq_stat.stat.executable
+        fail_msg: "yq binary not found at {{ gah_install_dir }}/yq"
+
+    - name: Assert yq version matches pinned version
+      ansible.builtin.command: "{{ gah_install_dir }}/yq --version"
+      changed_when: false
+      register: _yq_version
+
+    - name: Fail if yq version does not match
+      ansible.builtin.assert:
+        that: "'v4.44.3' in _yq_version.stdout"
+        fail_msg: "Expected yq v4.44.3, got: {{ _yq_version.stdout }}"
+
+    - name: Assert fzf is installed
+      ansible.builtin.stat:
+        path: "{{ gah_install_dir }}/fzf"
+      register: _fzf_stat
+
+    - name: Fail if fzf is not present
+      ansible.builtin.assert:
+        that:
+          - _fzf_stat.stat.exists
+          - _fzf_stat.stat.executable
+        fail_msg: "fzf binary not found at {{ gah_install_dir }}/fzf"

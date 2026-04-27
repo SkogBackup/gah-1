@@ -1,0 +1,42 @@
+---
+- name: Check which tools are already installed
+  ansible.builtin.stat:
+    path: "{{ gah_install_dir }}/{{ item.binary | default(item.repo | split('/') | last) }}"
+  register: _gah_tool_stat
+  loop: "{{ gah_tools }}"
+  loop_control:
+    label: "{{ item.repo }}"
+
+- name: Get installed version for each present tool
+  ansible.builtin.command: >-
+    {{ gah_install_dir }}/{{ item.item.binary | default(item.item.repo | split('/') | last) }} --version
+  changed_when: false
+  failed_when: false
+  register: _gah_tool_versions
+  when: item.stat.exists
+  loop: "{{ _gah_tool_stat.results }}"
+  loop_control:
+    label: "{{ item.item.repo }}"
+
+- name: Install tools via gah
+  ansible.builtin.command: >-
+    {{ gah_install_dir }}/gah install {{ item.item.repo }}
+    {{ '--tag=' + item.item.version if item.item.version is defined else '' }}
+    --unattended
+  environment:
+    HOME: "{{ ansible_env.HOME }}"
+    GAH_INSTALL_DIR: "{{ gah_install_dir }}"
+    GAH_CACHE_DIR: "{{ gah_cache_dir }}"
+    GAH_UNATTENDED: "true"
+    GITHUB_PAT: "{{ gah_github_pat }}"
+    PATH: "{{ gah_install_dir }}:{{ ansible_env.PATH }}"
+  when: >
+    not item.stat.exists or
+    (item.item.version is defined and
+     item.item.version not in
+     (_gah_tool_versions.results[loop_index0].stdout | default('')))
+  loop: "{{ _gah_tool_stat.results }}"
+  loop_control:
+    label: "{{ item.item.repo }}"
+    index_var: loop_index0
+  become: "{{ ansible_user_id != 'root' and gah_install_dir.startswith('/usr') }}"

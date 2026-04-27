@@ -1,0 +1,17 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: true
+
+  vars:
+    gah_version: "latest"
+    gah_install_dir: "/usr/local/bin"
+    gah_tools:
+      - repo: mikefarah/yq
+        version: v4.44.3
+        binary: yq
+      - repo: junegunn/fzf
+        binary: fzf
+
+  roles:
+    - role: gah

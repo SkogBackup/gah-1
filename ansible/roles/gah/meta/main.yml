@@ -1,0 +1,26 @@
+---
+galaxy_info:
+  author: skogai
+  description: Install gah and manage GitHub Release binaries via gah
+  license: Apache-2.0
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Ubuntu
+      versions: [focal, jammy, noble]
+    - name: Debian
+      versions: [bullseye, bookworm]
+    - name: EL
+      versions: [8, 9]
+    - name: Fedora
+      versions: [39, 40]
+    - name: Alpine
+      versions: [3]
+    - name: MacOSX
+      versions: [14, 15]
+  galaxy_tags:
+    - github
+    - binary
+    - installer
+    - cli
+    - devtools
+dependencies: []

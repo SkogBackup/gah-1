@@ -1,0 +1,26 @@
+---
+# Example: bootstrap a developer workstation or CI node using gah
+#
+# Usage:
+#   ansible-playbook -i hosts.ini examples/ansible-playbook.yml
+#   ansible-playbook -i localhost, -c local examples/ansible-playbook.yml
+#
+# Required variables (via -e, vault, or inventory):
+#   github_pat: "ghp_..."   (optional but strongly recommended to avoid rate limits)
+
+- name: Bootstrap tools via gah
+  hosts: all
+  gather_facts: true
+
+  vars:
+    # Install gah itself to /usr/local/bin (system-wide).
+    # Use "{{ ansible_env.HOME }}/.local/bin" for user-local installs (no sudo needed).
+    gah_install_dir: "/usr/local/bin"
+    gah_version: "latest"
+    gah_github_pat: "{{ github_pat | default(lookup('env', 'GITHUB_PAT'), true) }}"
+
+    # Load tools from the shared manifest, or inline them here.
+    gah_tools: "{{ (lookup('file', playbook_dir + '/gah.yaml') | from_yaml).tools }}"
+
+  roles:
+    - role: gah

@@ -1,0 +1,76 @@
+---
+- name: Ensure gah install directory exists
+  ansible.builtin.file:
+    path: "{{ gah_install_dir }}"
+    state: directory
+    mode: "0755"
+  become: "{{ ansible_user_id != 'root' and gah_install_dir.startswith('/usr') }}"
+
+- name: Ensure gah cache directory exists
+  ansible.builtin.file:
+    path: "{{ gah_cache_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Check if gah is already installed
+  ansible.builtin.stat:
+    path: "{{ gah_install_dir }}/gah"
+  register: _gah_binary
+
+- name: Get installed gah version
+  ansible.builtin.command: "{{ gah_install_dir }}/gah version"
+  changed_when: false
+  failed_when: false
+  register: _gah_installed_version
+  when: _gah_binary.stat.exists
+
+- name: Resolve target gah version from GitHub API
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/get-gah/gah/releases/latest"
+    headers:
+      Authorization: "{{ 'token ' + gah_github_pat if gah_github_pat else omit }}"
+      Accept: "application/vnd.github.v3+json"
+    return_content: true
+    status_code: 200
+  register: _gah_latest_release
+  when: gah_version == "latest"
+
+- name: Set resolved gah version fact
+  ansible.builtin.set_fact:
+    _gah_resolved_version: >-
+      {{ _gah_latest_release.json.tag_name
+         if gah_version == 'latest'
+         else gah_version }}
+
+- name: Download gah installer
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/get-gah/gah/refs/tags/{{ _gah_resolved_version }}/tools/install.sh"
+    dest: "/tmp/gah_install.sh"
+    mode: "0755"
+    force: true
+  when: >
+    not _gah_binary.stat.exists or
+    _gah_resolved_version not in (_gah_installed_version.stdout | default(''))
+
+- name: Run gah installer
+  ansible.builtin.command: bash /tmp/gah_install.sh
+  environment:
+    GAH_VERSION: "{{ _gah_resolved_version }}"
+    GAH_INSTALL_DIR: "{{ gah_install_dir }}"
+    GAH_CACHE_DIR: "{{ gah_cache_dir }}"
+    GITHUB_PAT: "{{ gah_github_pat }}"
+    HOME: "{{ ansible_env.HOME }}"
+  when: >
+    not _gah_binary.stat.exists or
+    _gah_resolved_version not in (_gah_installed_version.stdout | default(''))
+  become: "{{ ansible_user_id != 'root' and gah_install_dir.startswith('/usr') }}"
+
+- name: Verify gah installation
+  ansible.builtin.command: "{{ gah_install_dir }}/gah version"
+  changed_when: false
+  register: _gah_version_check
+
+- name: Clean up installer script
+  ansible.builtin.file:
+    path: /tmp/gah_install.sh
+    state: absent

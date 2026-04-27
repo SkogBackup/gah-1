@@ -1,0 +1,63 @@
+# gah.yaml — tool manifest for bulk installs via gah
+#
+# Usage:
+#   Ansible: set gah_tools: "{{ lookup('file', 'gah.yaml') | from_yaml | json_query('tools') }}"
+#   GitHub Actions: see .github/workflows/example-setup.yml
+#   Shell: while read -r repo version; do gah install "$repo" --tag="$version" --unattended; done
+#
+# Each entry supports:
+#   repo     (required) GitHub "owner/repo" or a known gah alias
+#   version  (optional) tag to pin; omit for latest
+#   binary   (optional) expected binary name; used for idempotency checks in the Ansible role
+
+tools:
+  # Kubernetes tooling
+  - repo: derailed/k9s
+    version: v0.32.5
+    binary: k9s
+
+  - repo: helm/helm
+    version: v3.16.4
+    binary: helm
+
+  - repo: helmfile/helmfile
+    version: v0.169.2
+    binary: helmfile
+
+  - repo: kubernetes-sigs/kind
+    version: v0.25.0
+    binary: kind
+
+  # Secret management
+  - repo: getsops/sops
+    version: v3.9.4
+    binary: sops
+
+  - repo: trufflesecurity/trufflehog
+    binary: trufflehog
+
+  # Infrastructure
+  - repo: gruntwork-io/terragrunt
+    version: v0.69.10
+    binary: terragrunt
+
+  - repo: opentofu/opentofu
+    version: v1.8.8
+    binary: tofu
+
+  # CLI utilities
+  - repo: mikefarah/yq
+    version: v4.44.3
+    binary: yq
+
+  - repo: cli/cli
+    binary: gh
+
+  - repo: junegunn/fzf
+    binary: fzf
+
+  - repo: sharkdp/fd
+    binary: fd
+
+  - repo: FiloSottile/age
+    binary: age
